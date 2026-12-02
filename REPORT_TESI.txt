@@ -1,0 +1,489 @@
+			REPORT TESI
+			
+1) scelta delle strutture dati
+	1.1) REC
+		Per REC ho usato:
+			- una matrice binaria P con dimensione nxm (come suggerito dal paper),
+			- una lista di dizionari che nella funzione REC è chiamata droni.
+			droni = [
+			    {"id": 0, "first_edge": 1, "last_edge": 3},
+			    {"id": 1, "first_edge": 2, "last_edge": 4}, <- esempio di droni
+			    {"id": 2, "first_edge": 2, "last_edge": 2}
+				]
+			
+			Essa contiene un ID del drone,l'indice del primo arco e l'indice dell'ultimo arco.
+			L'id del drone è stato scelto per mantenere l'associazione tra il drone e la sua 
+			riga originale nella matrice P anche dopo l'ordinamento,questo solo per restituire
+			la matrice della soluzione rispettando l'ordine dei droni dato in input.
+			"first_edge" e "last_edge" vengono usati per evitare di scandire sempre P dato 
+			che REC deve ordinare i droni in base al loro ultimo arco ( e in parità in base 
+			al primo).
+			
+			- Matrice alpha: matrice di interi che conserva per ogni drone e arco del suo
+			                 percorso il numero di nuovi droni che hanno precedenza secondo
+			                 il criterio della lunghezza residua definito nel paper.
+			                
+			- Matrice S: Memorizza gli slot assegnati a ciascun drone per ogni arco 
+				     attraversato, la colonna aggiuntiva permette di usare la convezione
+				     da 1 a m usata nello pseudocodice.
+				     
+			- Insieme Occupati:
+				nel codice abbiamo "occupati = set()", per ogni arco usiamo un insieme 
+				per memorizzare gli slot temporali già assegnati.
+				L'uso di un set è conveniente perché la verifica di appartenenza e 
+				l'inserimento richiedono O(1)
+				
+	1.2) Heap-Based
+		ho usato anche parametri aggiuntivi oltre P,n,m; in heap_based_unidirezionale usiamo anche
+		slot_iniziale (inizializzato ad 1) e s, slot indica lo slot di disponibilità comune a 
+		tutti i droni, s è una lista che contiene lo slot di disponibilità di ciascun drone,
+		consente di gestire partenze asincrone.
+			esempio:	
+				s = [slot_iniziale] * n if s is None else s <- questa inizializza s
+				se ho tre droni e slot_iniziale 1 se non forniamo s otteniamo:
+				s = [1,1,1] ma se forniamo s = [1,3,5] i tre droni diventano disponibili
+				negli slot 1,3,5 in questo caso s ha precedenza su slot_iniziale
+				
+		in heap_based_bidirezionale al posto di slot_iniziale c'è direzioni che specifica il verso
+		di percorrenza dei droni (LR o RL)
+		
+		sono stati introdotti questi nuovi parametri per gestire gli slot di partenza differenti 
+		tra i droni.
+		slot_iniziale potrebbe risultare ridondante dato che s potrebbe "svolgere il suo lavoro",
+		l'ho mantenuto dalle vecchie implementazioni.
+		s invece risulta comodo anche in vista dell'algoritmo B1 perché richiede di posticipare
+		la disponibilità dei droni.
+		
+		Per Heap-Based ho usato:
+			- matrice binaria P.
+			- matrice S finale.
+			- lista di heap H: ("H = [[] for _ in range(m + 1)]")
+				creiamo un heap per ciascun arco del grafo,l'indice 0 rimane inutilizzato
+				perché gli archi sono numerati da 1 a m,ogni heap contiene i droni che so
+				no pronti ad attraversare quell'arco specifico
+				
+			- tuple per rappresentare gli elementi dell'heap:
+				heapq.heappush(H[arco], (-rimanenti, slot_precedente, i))
+				ogni elemento dell'heap è una tupla con:
+				
+					- rimanenti -> stabilisce la priorità in base alla lunghezza
+							residua, il segno negativo c'è perché la
+							libreria heapq di Python implementa un min-heap
+							mentre a me serve un max-heap,cosi facendo 
+							otteniamo il "comportamento" di un max heap con
+							un min heap.
+					- slot_precedente -> risolve le parità privilegiando il drone
+							     con lo slot_precedente più piccolo.
+					- i -> identifica il drone e risolve eventuali (ulteriori) parità.
+					
+			- dizionario delle partenze:
+				
+					partenze = defaultdict(list) -> questo dizionario associa a ogni
+									slot temporale la lista dei droni
+									che diventano disponibili in 
+									quello slot.
+					
+					partenze[s[i]].append((primo, (-rimanenti, s[i] - 1, i)))
+					
+					così recupero direttamente i droni disponibili al tempo t senza 
+					controllare a ogni iterazione  gli slot di disponibilità di tutti
+					i droni.
+			
+			
+	1.3)B1
+		per B1 ho usato oltre i classici parametri P,n,m anche altri due: direzioni e s, 
+		direzioni serve ad indicare il verso di percorrenza di un drone se da RL o LR mentre s
+		è lo stesso usato da heap_based.
+			Strutture dati:
+				- liste di interi-> D_LR e D_RL:memorizzano gli identificatori dei droni
+						    		suddivisi per direzione.
+						    
+						    s_RL:memorizza gli slot di disponibilità aggiornati
+						    	 del secondo gruppo
+						    	 
+				-matrici(liste di liste)-> P_LR,P_RL:percorsi dei due gruppi di droni
+							   
+							   S_LR,S_RL,S:soluzioni parziali e complessiva
+		
+		
+		in buona sostanza la scelta implementativa principale è l'utilizzo delle liste di id per 
+		suddividere i droni preservando la possibilità di ricostruire correttamente la matrice S,
+		come fatto anche negli algoritmi precendenti.
+		
+	1.4)APP-N
+		APP-N oltre i normali parametri ha il parametro s che rappresenta la lista degli slot
+		di disponibilità dei droni, che è fondamentale perchè APP-N attende che i droni siano 
+		disponibili prima di iniziare ad avanzare.Nella versione bidirezionale usiamo anche il 
+		parametro direzioni per indicare il verso di percorrenza.
+		per APP-N ho usato:
+			- Matrice binaria P:percorsi dei droni
+			- lista di dizionari "droni": memorizza gli id e gli estremi dei percorsi
+			- lista di interi "posizioni":memorizza il vertice corrente di ciascun drone
+			- lista di interi "destinazioni":memorizza il vertice di destinazioni di ciascun
+							 drone
+			- lista di interi "ordine": contiene gli id dei droni ordinati per posizione
+						    decrescente
+						    
+		per APP-N bidirezionale l'idea è abbastanza uguale a quella di B1,si usano:
+			-liste di id per dividere i droni D_RL e D_LR
+			-sottomatrici dei percorsi P_LR e P_RL
+			_liste degli slot di disponibilità.
+			
+			
+	1.5) OPT-NN
+		strutture dati di OPT-NN:
+			-array tridimensionale X:ha dimensione nx(m+1)xT dove T è l'orizzonte temporale,
+						 cioè X[i][j][t] vale 1 se il drone i occupa il vertice j
+						 allo slot t altrimenti vale 0.
+						 Questa struttura permette di verificare se il prossimo
+						 vertice è libero da altri droni.
+			
+			-matrice B: dimensione nx(m+1), memorizza l'ultimo slot temporale assegnato a 
+				    ciascun drone su ciascun vertice.
+				    
+			ultimo_slot = max(B[i])
+			vertice_corrente = B[i].index(ultimo_slot)
+			
+			con queste operazioni posso determinare l'ultima posizione raggiunta dal drone e 
+			il relativo slot temporale.
+			
+			- insieme "attivi": contiene gli id dei droni che devono ancora raggiungere la 
+					    proprio destinazione
+					    
+			- lista di tuple "droni_da_elaborare": ogni tupla contiene l'id e il suo vertice 
+							       corrente,la lista viene ordinata per pos=
+							       =izione decrescente, così da elaborare 
+							       prima i droni che si trovano più avanti
+							       lungo il percorso.
+							       
+							       
+2)Considerazioni sui grafici
+	2.1)DPSP Unidirezionale: REC e Heap based
+		entrambi gli algoritmi presentano un valore di rho = 1 per tutte le combinazioni di n e m
+		ciò è coerente con quanto dimostrato nel paper sull'ottimalità dei due algoritmi nel caso
+		unidirezionale.L'aumento del numero di droni e di archi non comporta una perdita di 
+		qualità della soluzione.
+		
+	2.2)DPSP Bidirezionale: Heap based e Bi-Alg
+		Heap based bidirezionale nei test effettuati su 396 istanze totali solo in una ha trovato 
+		una soluzione subottimale,l'algoritmo ha restituito 16 rispetto all'ottimo 15,per quanto
+		ho potuto osservare in sostanza, non garantisce l'ottimo nel caso bidirezionale ma riesce
+		a produrre nella maggior parte dei casi soluzioni ottime o estremamente vicine.
+		
+		B1 presenta valori medi tra 1,4 e 1,8, aumentando il numero di droni B1 mostra 
+		generalmente un peggioramento della qualità relativa della soluzione,questo 
+		comportamento credo possa essere spiegato attraverso la strategia di B1 che separa
+		temporalmente i droni in base alla direzione di percorrenza, a differenza di heap
+		che permette ai droni dei due gruppi di avanzare contemporaneamente quando gli archi
+		sono disponibili.
+		Tuttavia le prestazioni sperimentali sono coerenti con il fattore di approssimazione 2
+		mostrati nel paper.
+		
+	2.3)DPSP-N:APP-N unidirezionale
+		
+		Considerazione su DPSP-N(vale anche per NN) si esclude il caso m= 10 e n = 15,perché
+		dovendo partire da vertici differenti ho solo 11 vertici con 10 archi e non posso 
+		assegnare 15 droni a 15 vertici differenti.
+		
+		App-N presenta valori medi di rho compresi approssimativamente tra 1,05 e 1,17 quindi 
+		abbstanza vicini all'ottimo, quindi rientra benissimo in una 2-approssimazione,in 
+		generale si osserva una tendenza alla diminuzione di rho all'aumentare del numero
+		di archi m,con il numero dei droni invece è meno uniforme.
+		Da notare anche che App-N usa al massimo 4 slot in più rispetto all'ottimo nelle istanze
+		analizzate,questo dipende dalla scelta di aspettare la disponibilità di tutti i droni 
+		prima di iniziare,poichè sᵢ∈ [1,5] tale attesa aggiunge un ritardo aggiuntivo limitato
+		che credo incida proporzionalmente meno quando i percorsi divento più lunghi.
+		
+		App-N bidirezionale
+		
+		la qualità della soluzione peggiora a causa della suddivisione dei droni in due gruppi 
+		che vengono elaborati in successione
+		Dal paper sembra che rientri in una 4 approssimazioni, il caso peggiore che ho trovato è
+		n=5 m=30 con makespan di App-N 16 e ottimo di 7 con un rho di 2,28 in ogni caso rientra
+		nella definizione di 4 approssimazione.
+		
+	2.4)DPSP-NN:OPT-NN unidirezionale
+		
+		OPT-NN ha raggiunto l'ottimo in tutte le istanze,il risultato è coerente con le condizioni
+		sperimentali.
+		
+	2.5)DPSP-NN bidirezionale
+		
+		Non esiste un grafico per questa situazione,anche perché non c'è un algoritmo per il caso
+		ma eseguendo ilp-nn è possibile osservare che su 363 istanze 304(83,75%) risultano senza 
+		soluzione ammissibile mentre 59(16,25%) risolvibi con l'ottimo.
+		ovviamente come già fatto notare nel paper le istanze irrisolvibili sono quelle in cui
+		esiste una coppia di droni che procede in versi opposti e deve raggiungere o superare il
+		vertice di partenza dell'altro,dato che entrambi occupano il proprio vertice fin dallo 
+		slot 1 e non possono stare sullo stesso vertice si crea uno stallo.
+		
+3)MODELLI ILP
+	3.1)ILP
+		per la formulazione di ILP base ho usato la libreria pulp che permette di definire 
+		variabili decisionali,vincoli e funzione obiettivo.
+		quindi con pulp ho costruito il modello matematico e il risolutore(CBC o HIGHS) per
+		risolverlo.
+		Funzionamento di ilp:
+		def risolvi_ilp(P, direzioni, s=None, limite_secondi=None,
+                *,): //risolutore=None poteva essere aggiunto,viene chiamato in esperimenti.py
+                
+                prendo da parametro la matrice P,la direzione,lo slot di disponibilità e un eventuale
+                limite di esecuzione che ho impostato a none volendo sempre trovare l'ottimo.
+                questa funzione richiama un'altra funzione detta _risolvi
+                
+                la funzione ricava n e m da P e se non specificata assume che tutti i droni partono 
+                dallo slot 1.
+                n = len(P)
+		m = len(P[0]) if n else 0
+		disponibilita = [1] * n if s is None else list(s)
+		
+		poi vengono creati i percorsi,cioè gli archi nell'effettivo ordine di partenza
+		percorsi = []
+
+		for i, riga in enumerate(P):
+		    archi = [
+			j for j, presente in enumerate(riga, start=1)
+			if presente
+		    ]
+
+		    if direzioni[i] == -1:
+			archi.reverse()
+
+		    percorsi.append(archi)
+		    
+		viene poi definito un limite temporale H dato da disponibilità massima,num totale
+		di attraversamenti e numero di droni
+		
+		H = int(max(disponibilita)) + sum(map(len, percorsi)) + n
+		
+		viene poi creato un modello di minimizzazione e introduciamo una variabile decisionale
+		modello = pl.LpProblem("DPSP", pl.LpMinimize)
+		Cₘₐᵪ compresa tra 1 e H
+		makespan = pl.LpVariable(
+			    "C_max",
+			    lowBound=1,
+			    upBound=H,
+			    cat="Integer"
+			)
+
+		modello += makespan (questo definisce la funzione obiettivo min Cₘₐᵪ )
+		
+		
+		
+                
+		la variabile decisionale principale è tᵢⱼ che rappresenta lo slot temporale assegnato
+		al drone i per attraversare l'arco j.
+		t = {}
+
+		for i, archi in enumerate(percorsi):
+		    for j in archi:
+			t[i, j] = pl.LpVariable(
+			    f"t_{i}_{j}",
+			    lowBound=1,
+			    upBound=H,
+			    cat="Integer"
+			)
+		con un dizionario posso creare variabili esclusivamente per gli archi appartementi
+		al percorso dei droni
+		
+		VINCOLI
+		
+		ogni drone può attraversare il primo arco dopo il primo slot di disponibilità
+
+		modello += t[i, archi[0]] >= disponibilita[i] + int(vincoli_vertici is not None)
+		
+		int(vincoli_vertici is not None) è per usarlo anche in ilp_n e ilp_nn
+		
+		
+		un drone deve attraversare gli archi nell'ordine stabilito dal proprio percorso
+		e ogni attraversamento richiede uno slot.
+		for precedente, successivo in zip(archi, archi[1:]):
+		    modello += (
+			t[i, successivo] >= t[i, precedente] + 1
+		    )
+							
+			
+		calcolo makespan
+		
+		modello += makespan >= t[i, archi[-1]]
+		imponiamo che il makespan sia >= allo slot dell'ultimo attraversamento di ciascun drone
+		
+		GESTIONE CONFLITTI
+		
+		due droni che percorrono lo stesso arco devono usare slot differenti,quindi si individuano
+		gli archi condivisi con un dizionario di liste
+		
+		uso_archi=defaultdict(list)
+		
+		mentre creo le variabili temporali faccio
+		
+		uso_archi[j].append(i) cosi capisco quali droni condividono un arco
+		
+		for j, droni in uso_archi.items():
+        		for i, k in combinations(droni, 2): crea tutte le coppie distinte di droni che 
+        						    usano quell'arco
+		
+		METODO BIG-M
+		dobbiamo scegliere come tradurre la condizione tᵢ,ⱼ != tₖ,ⱼ in vincoli lineari,
+		possiamo fare:
+			
+			tᵢ,ⱼ + 1 <= tₖ,ⱼ  oppure tₖ,ⱼ  + 1 <= tᵢ,ⱼ
+			
+		il risolutore deve scegliere quale applicare,per rappresentare questa scelta si usa z
+		una variabile binaria che può assumere come valori solo 0 e 1
+			
+			Scriviamo quindi:
+				tᵢ,ⱼ + 1 <= tₖ,ⱼ + H(1-z)
+				tᵢ,ⱼ + 1 <= tₖ,ⱼ + Hz
+				
+				- caso z=1
+				allora abbiamo per la prima disuguaglianza:
+				tᵢ,ⱼ + 1 <= tₖ,ⱼ 
+				e la seconda viene resa non restrittiva dalla costante H
+				quindi il droni i attraversa prima di k.
+				
+				-caso z=0
+				
+				la seconda disuguaglianza diventa:
+				tₖ,ⱼ  + 1 <= tᵢ,ⱼ e quindi k attraversa prima di i,è il risolutore a
+				determinare il valore della variabile binaria, cercando l'ordine che
+				consente di ottenere il makespan minimo.
+				
+		Questa è la funzione che lo implementa:		
+		
+		def _separa_intervalli(
+		    modello, intervallo_i, intervallo_k, H, nome
+		):
+		    inizio_i, fine_i = intervallo_i
+		    inizio_k, fine_k = intervallo_k
+
+		    i_prima = pl.LpVariable(nome, cat="Binary")
+
+		    modello += (
+			fine_i + 1 <= inizio_k + H * (1 - i_prima)
+		    )
+
+		    modello += (
+			fine_k + 1 <= inizio_i + H * i_prima
+		    )
+		    
+		Nel DPSP ogni arco viene occupato per un solo slot,l'inizio e la fine dell'intervallo
+		coincidono quindi con il valore tᵢ,ⱼ
+		la funzione è stata scritta in forma generica per poterma riusare anche il ilp-N e NN.
+		
+		dopo aver definito variabili e vincoli possiamo risolvere il modello
+		con modello.solve(), il risolutore determina:gli slot temporali di tutti gli
+		attraversamenti,l'ordine di precedenza dei droni sugli archi condivisi e il min makespan.
+		Si controlla anche lo stato della soluzione che può essere:
+		-Optimal-> soluzione ottima trovata e certificata
+		-Feasible-> soluzione ammissibile senza ottimo certificato
+		-Infeasible-> non ci sono soluzione ammissibili
+		-Not Solved -> risoluzione non completata
+		
+		Se l'ottimo è stato certificato ricostruiamo la soluzione
+		for (i, j), variabile in t.items():
+    			S[i][j] = round(variabile.value())
+    			
+    		
+    		e infine restituiamo
+    		return "Optimal", round(makespan.value()), S
+    		
+    	3.2)ILP_N
+    		con ilp_n aggiungo i vincoli  sui vertici e riuso _risolvi() di ilp base.
+    		
+    		qui passiamo la funzione _vincoli_vertici e _risolvi:
+    		
+    		def risolvi_ilp_n(P, direzioni, s=None, limite_secondi=None):
+    			return _risolvi(P, direzioni, s, limite_secondi, _vincoli_vertici)
+    			
+    		INDIVIDUAZIONE DEL VERTICE DI PARTENZA
+    		
+    		l'arco eⱼ collega vⱼ e vⱼ + 1, la lista archi contiene già gli archi nell'ordine
+    		in cui il drone li attraverserà.
+    		
+    		uso_vertici = defaultdict(list)
+		partenze = set()
+
+		for i, archi in enumerate(percorsi):
+		    primo, ultimo = archi[0], archi[-1]
+		    verso = direzioni[i]
+		    partenza = primo if verso == 1 else primo + 1
+
+		    if partenza in partenze:
+			raise ValueError("I droni devono partire da vertici distinti")
+		    partenze.add(partenza)
+		    
+		Se il drone attraversa per primo ad esempio eⱼ verso destra parte vⱼ se da sinistra
+		da vⱼ+1,l'insieme partenze serve a rilevare eventuali vertici iniziali duplicati nei
+		dati in ingresso.
+		
+		INTERVALLI DI OCCUPAZIONE
+		
+		-Vertici di partenza
+		
+		uso_vertici associa a ogni vertice una lista di coppie della forma 
+		id_drone,(inizio,fine))
+		
+		fine_partenza = t[i, primo] - 1
+		inizio_partenza = 1 if occupazione_dallo_slot_uno else fine_partenza
+
+		uso_vertici[partenza].append(
+		    (i, (inizio_partenza, fine_partenza))
+		)
+		-Vertici intermedi
+		
+		for entrata, uscita in zip(archi, archi[1:]):
+		    vertice = entrata + 1 if verso == 1 else entrata
+		    uso_vertici[vertice].append(
+			(i, (t[i, entrata], t[i, uscita] - 1))
+		    )
+		-Vertici di destinazione
+		
+    		destinazione = ultimo + 1 if verso == 1 else ultimo
+		arrivo = t[i, ultimo]
+		uso_vertici[destinazione].append((i, (arrivo, arrivo)))
+		
+		SOVRAPPOSIZIONE
+		
+		Raccolti gli intervalli il codice confronta tutte le coppie di occupazioni dello stesso
+		vertice,è la stessa funzione big-M usata per gli archi,il risolutore stabilisce quale dei
+		due intervalli viene prima.
+		
+		for vertice, occupazioni in uso_vertici.items():
+		    for (i, intervallo_i), (k, intervallo_k) in combinations(occupazioni, 2):
+			_separa_intervalli(
+			    modello, intervallo_i, intervallo_k, H,
+			    f"vertice_{vertice}_{i}_{k}"
+			)
+    		
+    		
+    	3.3)ILP_NN
+    		partial crea una versione di _vincoli_vertici con occupazione_dallo_slot_uno = true
+    		già impostato, quando risolvi la chiama il codice usa 1 come inizio dell'intervallo
+    		sul vertice di partenza,il valore sᵢ continua a stabilire quando il drone può iniziare
+    		a muoversi.
+    		def risolvi_ilp_nn(P, direzioni, s=None, limite_secondi=None):
+		    vincoli_nn = partial(
+			_vincoli_vertici,
+			occupazione_dallo_slot_uno=True
+		    )
+		    return _risolvi(P, direzioni, s, limite_secondi, vincoli_nn)
+
+		
+	4)CONSIDERAZIONE SUGLI ESPERIMENTI
+		
+		Durante l'esecuzione degli esperimenti mi sono accorto che alcune istanze(soprattutto)
+		di dpsp_n_bi duravano tantissimo,questo era prevedibile perchè certificare l'ottimo
+		è un processo che può essere richiedere tempo in generale, e in particolar modo
+		dpsp_n_bi in cui i droni possono percorrere lo stesso tratto in versi opposti e competere
+		sia per gli archi sia per i vertici in cui aspettano.
+		L'esecuzione iniziale è stata fatta con CBC e un solo thread a lavoro su tutta l'istanza,
+		credo che all'inizio abbia abbastanza sottovalutato l'entità del calcolo in termini di 
+		attesa,dopo 23 ore di calcoli a pieno regime ho fermato l'esecuzione e cercato un'altra
+		soluzione, ero fermo su un'istanza con n=15 e m=40, ho fatto una prova cambiando  da CBC a
+		HIGHS e aumentando il numero di thread a 4, notando che la singola esecuzione si è risolta
+		in tempi ragionevoli(20m) ho scelto di aumentare (per l'esecuzione generale) il numero di 
+		thread a 12 e mantenere come risolutore HIGHS.
+		Non posso però affermare che il cambio del risolutore abbia effettivamente impattato
+		rispetto all'aumento del numero di thread.
+
