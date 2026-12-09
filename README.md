@@ -11,7 +11,6 @@ Il progetto confronta algoritmi di pianificazione per droni su percorsi unidirez
 | `esperimenti.py` | Avvio e ripresa di tutti gli scenari |
 | `algoritmi_benchmark.py` | Caricamento degli algoritmi configurabili dal runner |
 | `grafici_esperimenti.py` | Generazione dei grafici a partire dal CSV |
-| `alg_test.py` | Esempio di esecuzione di REC e Heap-Based unidirezionale |
 
 ## Installazione
 
